@@ -8,7 +8,7 @@ on:
 permissions: {}
 
 concurrency:
-  group: dependabot-base-upgrade
+  group: dependabot-base-upgrade-${{ github.event.workflow_run.head_repository.id }}-${{ github.event.workflow_run.head_branch }}
   cancel-in-progress: false
 
 jobs:
@@ -16,7 +16,8 @@ jobs:
     if: >-
       github.event.workflow_run.event == 'pull_request' &&
       github.event.workflow_run.conclusion == 'success' &&
-      github.event.workflow_run.repository.full_name == github.repository
+      github.event.workflow_run.repository.full_name == github.repository &&
+      github.event.workflow_run.head_repository.full_name == github.repository
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
@@ -27,28 +28,76 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
       HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
-      PULL_REQUESTS: ${{ toJSON(github.event.workflow_run.pull_requests) }}
     steps:
       - name: Merge verified base-image update and publish
+        shell: python
         run: |
-          set -euo pipefail
-          for number in $(jq -r '.[].number' <<< "$PULL_REQUESTS"); do
-            pr=$(gh api "repos/$GH_REPO/pulls/$number")
-            if ! jq -e --arg repo "$GH_REPO" --arg sha "$HEAD_SHA" '
-              .user.login == "dependabot[bot]" and
-              .state == "open" and
-              .base.ref == "main" and
-              .base.repo.full_name == $repo and
-              .head.repo.full_name == $repo and
-              .head.sha == $sha
-            ' <<< "$pr" > /dev/null; then
-              continue
-            fi
-            files=$(gh api --paginate --slurp "repos/$GH_REPO/pulls/$number/files")
-            if ! jq -e 'add | length == 1 and .[0].filename == "Dockerfile"' <<< "$files" > /dev/null; then
-              continue
-            fi
-            gh pr merge "$number" --squash --match-head-commit "$HEAD_SHA"
-            # GITHUB_TOKEN merges do not trigger push workflows.
-            gh workflow run build-publish.yml --ref main
-          done
+          import base64
+          import json
+          import os
+          import re
+          import subprocess
+          from urllib.parse import urlencode
+
+          repo = os.environ["GH_REPO"]
+          head = os.environ["HEAD_SHA"]
+          with open(os.environ["GITHUB_EVENT_PATH"]) as event:
+              run = json.load(event)["workflow_run"]
+          branch = run["head_branch"]
+
+          def api(path, *args):
+              return json.loads(subprocess.check_output(["gh", "api", f"repos/{repo}/{path}", *args]))
+
+          def dockerfile_change(base):
+              if api(f"compare/{base}...{head}?per_page=1")["status"] != "ahead":
+                  return False
+              blobs = []
+              others = []
+              for ref in (base, head):
+                  tree = api(f"git/trees/{ref}")
+                  if tree["truncated"]:
+                      return False
+                  entries = {e["path"]: (e["mode"], e["sha"]) for e in tree["tree"]}
+                  mode, sha = entries.pop("Dockerfile", (None, None))
+                  if mode != "100644":
+                      return False
+                  others.append(entries)
+                  blobs.append(base64.b64decode(api(f"git/blobs/{sha}")["content"]))
+              line = rb"^FROM ghcr\.io/boldsoftware/exeuntu:latest@sha256:[0-9a-f]{64}$"
+              before, after = (re.split(line, blob, flags=re.M) for blob in blobs)
+              return others[0] == others[1] and blobs[0] != blobs[1] and len(before) == 2 and before == after
+
+          snapshots = {p["number"]: p for p in run["pull_requests"]}
+          numbers = list(snapshots)
+          if not numbers:
+              query = urlencode(dict(state="all", base="main", head=f"{repo.split('/')[0]}:{branch}"))
+              pages = api(f"pulls?{query}", "--paginate", "--slurp")
+              numbers = [pr["number"] for page in pages for pr in page]
+
+          for number in numbers:
+              pr = api(f"pulls/{number}")
+              if not (pr["user"]["login"] == "dependabot[bot]" and pr["base"]["ref"] == "main"
+                      and pr["base"]["repo"]["full_name"] == pr["head"]["repo"]["full_name"] == repo
+                      and pr["head"]["ref"] == branch and pr["head"]["sha"] == head):
+                  continue
+              if pr["merged"] and (pr["merged_by"] or {}).get("login") == "github-actions[bot]":
+                  parents = api(f"git/commits/{pr['merge_commit_sha']}")["parents"]
+                  if len(parents) != 1 or not dockerfile_change(parents[0]["sha"]):
+                      continue
+              elif pr["state"] == "open":
+                  snapshot = snapshots.get(number, {})
+                  tested = snapshot.get("base", {}).get("sha")
+                  if not (tested and snapshot["base"]["ref"] == "main" and snapshot["head"]["sha"] == head
+                          and tested == pr["base"]["sha"] and dockerfile_change(tested)):
+                      continue
+                  # The merge API pins only the head. Strict branch protection must close the base race.
+                  if api("git/ref/heads/main")["object"]["sha"] != tested:
+                      continue
+                  result = api(f"pulls/{number}/merge", "-X", "PUT", "-f", "merge_method=squash", "-f", f"sha={head}")
+                  if not result["merged"]:
+                      raise SystemExit("PR was not merged")
+              else:
+                  continue
+              # GITHUB_TOKEN merges do not trigger push workflows.
+              subprocess.run(["gh", "workflow", "run", "build-publish.yml", "--ref", "main"], check=True)
+              break
