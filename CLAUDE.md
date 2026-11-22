@@ -42,9 +42,9 @@ The image should contain exactly the tools that `scripts/setup-exedev.sh` in the
 dotfiles repo installs, and **only those not already in `exeuntu`**. As of now:
 
 - apt: `zsh` only (installed, not made the login shell — the dotfiles own that).
-- GitHub-release CLI tools, installed **declaratively via mise** from the
+- Prebuilt CLI tools, installed **declaratively via mise** from the
   [`image-tools.toml`](image-tools.toml) manifest: `nvim` (current Neovim),
-  `zellij`, `eza`, `starship`, `nu` (nushell), `jj`, `chezmoi`, `btm` (bottom),
+  `herdr-core` (`hc`), `witr`, `eza`, `starship`, `nu` (nushell), `jj`, `chezmoi`, `btm` (bottom),
   `procs`, `tldr` (tealdeer), `tree-sitter`, `yazi`+`ya`, `cargo-binstall`,
   `zoxide`, `bat`, `fzf`. `mise` itself is bootstrapped from its GitHub release
   first (it can't install itself) and stays on `PATH` for the dotfiles' `mise
@@ -101,8 +101,9 @@ binaries, so root / systemd / non-login shells need no `mise activate`).
   natively per-arch, so there's no `TARGETARCH` mapping — the same manifest and
   the same symlink loop run unchanged on amd64 and arm64. (Only the mise and
   rustup-init bootstraps still branch on `uname -m`.)
-- **Backends:** `aqua` where available (curated, checksum-verified, prebuilt),
-  `ubi` for the few tools aqua lacks (e.g. `eza`). Neither compiles from source.
+- **Backends:** `github:` for GitHub Releases; `http:` for `herdr-core`, whose
+  release manifest at `releases.herdr.dev` supplies versions and SHA-256 checksums.
+  Neither compiles from source.
 - **Versions** are `latest`, resolved at build, so the weekly scheduled rebuild
   keeps them fresh. The github backend and the mise bootstrap read the
   `github_token` BuildKit secret via `GITHUB_TOKEN` (never baked into a layer) to

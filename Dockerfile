@@ -88,6 +88,7 @@ for d in $(mise bin-paths); do
 done
 # tealdeer's binary is `tealdeer`; the dotfiles (and everyone) call it `tldr`.
 ln -sf "$(mise which tealdeer)" /usr/local/bin/tldr
+ln -sf "$(mise which herdr-core)" /usr/local/bin/hc
 # nvim is the one real in-image shadow: the base ships an old nvim (0.9.x) in
 # /usr/bin, which sits *earlier* than /usr/local/bin on exe.dev's PATH. Symlink
 # ours over it so the current Neovim the dotfiles' config needs always wins.
@@ -99,8 +100,8 @@ ln -sf "$(mise which nvim)" /usr/bin/nvim
 
 # --- smoke-test everything ---
 mise ls --installed
-for c in zsh nvim zellij eza starship nu jj chezmoi btm procs tldr \
-         tree-sitter yazi ya cargo-binstall zoxide bat fzf; do
+for c in zsh nvim hc herdr-core eza starship nu jj chezmoi btm procs tldr \
+         tree-sitter yazi ya cargo-binstall zoxide bat fzf witr; do
   command -v "$c" >/dev/null || { echo "MISSING on PATH: $c" >&2; exit 1; }
 done
 # Assert the nvim override resolves to OUR mise build (a plain command -v can't
@@ -110,6 +111,8 @@ case "$(readlink -f /usr/bin/nvim)" in
   *) echo "nvim override failed: $(readlink -f /usr/bin/nvim)" >&2; exit 1 ;;
 esac
 nvim --version | head -1
+hc --version
+witr --version
 cargo-binstall -V  # cargo-binstall uses --version for the crate; -V prints its own
 EOF
 

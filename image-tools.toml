@@ -1,5 +1,5 @@
 # mise tool manifest for the exe.dev VM image — the single source of truth for the
-# GitHub-release CLI tools this image bakes. Consumed at BUILD time by `mise install`
+# prebuilt CLI tools this image bakes. Consumed at BUILD time by `mise install`
 # (see the Dockerfile); the resolved binaries are symlinked onto /usr/local/bin.
 #
 # Why this file exists: it replaces ~150 lines of hand-rolled per-tool curl/tar/unzip
@@ -15,12 +15,10 @@
 # This mirrors the CLI subset of the dotfiles' Brewfile. The image owns TOOL INSTALL;
 # the dotfiles own CONFIG (see CLAUDE.md). Keep the two lists aligned when either moves.
 #
-# Command-name note: every tool's binary matches its command EXCEPT tealdeer, whose
-# binary is `tealdeer` — the Dockerfile adds a `tldr` alias symlink for it.
+# The Dockerfile aliases tealdeer as tldr and herdr-core as hc.
 
 [tools]
 "github:neovim/neovim"             = "latest" # nvim — current release (dotfiles config needs it)
-"github:zellij-org/zellij"         = "latest"
 "github:eza-community/eza"         = "latest"
 "github:starship/starship"         = "latest"
 "github:nushell/nushell"           = "latest" # nu — secondary structured-data shell
@@ -35,3 +33,13 @@
 "github:ajeetdsouza/zoxide"        = "latest"
 "github:sharkdp/bat"               = "latest"
 "github:junegunn/fzf"              = "latest"
+"github:pranshuparmar/witr"        = "latest"
+
+# Herdr publishes on releases.herdr.dev, not GitHub Releases.
+[tools."http:herdr-core"]
+version = "latest"
+version_list_url = "https://releases.herdr.dev/core/latest.json"
+version_json_path = ".version"
+url = 'https://releases.herdr.dev/core/{{ version }}/herdr-core-{{ os() }}-{{ arch(x64="x86_64", arm64="aarch64") }}.tar.gz'
+checksum_url = "https://releases.herdr.dev/core/{{ version }}/manifest.json"
+checksum_expr = '"sha256:" + filter(values(fromJSON(body).targets), { #.url == url })[0].sha256'

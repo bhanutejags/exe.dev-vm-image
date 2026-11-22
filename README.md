@@ -9,12 +9,13 @@ developer CLI tools, so a fresh VM is ready out of the box.
 On top of `exeuntu` (Ubuntu 24.04 + systemd, git, jq, ripgrep, neovim, gh, Go,
 uv, Docker, Claude Code, codex, pi, fd, …):
 
-| Tool                                                                                                                                                         | Source                     |
-| ------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------- |
-| `nvim`, `zellij`, `eza`, `starship`, `nu`, `jj`, `chezmoi`, `btm`, `procs`, `tldr`, `tree-sitter`, `yazi` (+ `ya`), `cargo-binstall`, `zoxide`, `bat`, `fzf` | mise (`github:` backend)   |
-| `mise`                                                                                                                                                       | GitHub release (bootstrap) |
-| `zsh`                                                                                                                                                        | apt (Ubuntu universe)      |
-| oh-my-zsh + 4 zsh plugins                                                                                                                                    | git clone (baked)          |
+| Tool                                                                                                                                                       | Source                                     |
+| ---------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------ |
+| `nvim`, `eza`, `starship`, `nu`, `jj`, `chezmoi`, `btm`, `procs`, `tldr`, `tree-sitter`, `yazi` (+ `ya`), `cargo-binstall`, `zoxide`, `bat`, `fzf`, `witr` | mise (`github:` backend)                   |
+| `herdr-core` (+ `hc`)                                                                                                                                      | mise (`http:` backend, releases.herdr.dev) |
+| `mise`                                                                                                                                                     | GitHub release (bootstrap)                 |
+| `zsh`                                                                                                                                                      | apt (Ubuntu universe)                      |
+| oh-my-zsh + 4 zsh plugins                                                                                                                                  | git clone (baked)                          |
 
 The CLI tools are installed **declaratively** from a single
 [`image-tools.toml`](image-tools.toml) manifest via [mise](https://mise.jdx.dev);

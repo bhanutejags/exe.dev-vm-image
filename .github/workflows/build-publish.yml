@@ -13,7 +13,7 @@ name: Build & publish image
 #     Dependabot PR bumping the exeuntu base digest) -> publish :latest
 #   - manual dispatch
 #   - weekly schedule -> rebuild so the GitHub-release tools baked in
-#     (jj/mise/chezmoi/zellij/yazi/btm/eza/starship/nu, resolved at build time)
+#     (jj/mise/chezmoi/herdr-core/witr/yazi/btm/eza/starship/nu, resolved at build time)
 #     stay fresh and we pick up any new layers from the pinned base.
 #   - pull requests -> build only (no push) as a smoke test
 on:
