@@ -91,9 +91,10 @@ directory convention for checking out projects. Keep it.
 ### How tools are installed
 
 The [`image-tools.toml`](image-tools.toml) manifest is the single source of
-truth. It's `COPY`d to `/etc/mise/config.toml`; `mise install` fetches every
-tool, then the resolved binaries are symlinked onto `/usr/local/bin` so
-non-login shells need no `mise activate`.
+truth. It's copied to `/usr/local/share/mise/config.toml` and used only at
+build time. `mise install` fetches the tools, then the resolved binaries are
+symlinked onto `/usr/local/bin` so non-login shells need no `mise activate`.
+Runtime mise uses the user's normal config and install paths.
 
 - **No arch table.** mise resolves the host arch itself, and the image builds
   natively per-arch, so there's no `TARGETARCH` mapping — the same manifest and

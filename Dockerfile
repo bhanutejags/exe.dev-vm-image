@@ -42,10 +42,10 @@ RUN export DEBIAN_FRONTEND=noninteractive && \
 #    incremental rebuilds skip re-fetching unchanged assets (the installs
 #    themselves live in the image at MISE_DATA_DIR, not the cache).
 # ---------------------------------------------------------------------------
-ENV MISE_DATA_DIR=/usr/local/share/mise \
-    MISE_CACHE_DIR=/var/cache/mise \
-    MISE_CONFIG_FILE=/etc/mise/config.toml
-COPY image-tools.toml /etc/mise/config.toml
+ARG MISE_DATA_DIR=/usr/local/share/mise
+ARG MISE_CACHE_DIR=/var/cache/mise
+ARG MISE_CONFIG_FILE=/usr/local/share/mise/config.toml
+COPY image-tools.toml /usr/local/share/mise/config.toml
 
 RUN --mount=type=secret,id=github_token,required=false \
     --mount=type=cache,target=/var/cache/mise <<'EOF'

@@ -22,9 +22,12 @@ The prebuilt CLIs are installed **declaratively** from a single manifest,
 [`image-tools.toml`](../image-tools.toml), consumed at **build time**:
 
 ```
-COPY image-tools.toml /etc/mise/config.toml
+COPY image-tools.toml /usr/local/share/mise/config.toml
 mise install --yes                              # resolve + download every tool
 ```
+
+The image sets `MISE_CONFIG_FILE`, `MISE_DATA_DIR`, and `MISE_CACHE_DIR` only
+at build time. Runtime mise uses the user's normal paths.
 
 `mise install` runs at build, not runtime — the whole point of the image is that
 tools are present at first login without a network round-trip. Deferring to boot
