@@ -1,0 +1,233 @@
+diff --git a/Dockerfile b/Dockerfile
+index 7800c4a78a..8b9780126c 100644
+--- a/Dockerfile
++++ b/Dockerfile
+@@ -34,55 +34,28 @@ SHELL ["/bin/bash", "-euxo", "pipefail", "-c"]
+ SHELL ["/bin/bash", "-euxo", "pipefail", "-c"]
+ 
+ 
+-# Remove minimization restrictions and install packages with documentation
+-# We aim for a usable non-minimal system.
+-RUN sed -i 's|http://archive.ubuntu.com/ubuntu/|http://mirror://mirrors.ubuntu.com/mirrors.txt|' /etc/apt/sources.list && \
+-        rm -f /etc/dpkg/dpkg.cfg.d/excludes /etc/dpkg/dpkg.cfg.d/01_nodoc && \
++RUN export DEBIAN_FRONTEND=noninteractive && \
+ 	apt-get update && \
+ 	# Pull in all available security/bugfix updates for packages already
+ 	# in the base ubuntu:24.04 image. Without this we ship whatever was
+ 	# current when Canonical last rebuilt the base layer, which can be
+ 	# months behind (e.g. nginx Rift, CVE-2026-42945). The weekly cron
+ 	# rebuild + no-cache will keep this fresh going forward.
+-	DEBIAN_FRONTEND=noninteractive apt-get -y \
++	apt-get -y --no-install-recommends \
+ 		-o Dpkg::Options::=--force-confold \
+ 		-o Dpkg::Options::=--force-confdef \
+ 		dist-upgrade && \
+-	# Pre-configure debconf to avoid interactive prompts
+-	echo 'debconf debconf/frontend select Noninteractive' | debconf-set-selections && \
+-	# Pre-configure pbuilder to avoid mirror prompt
+-	echo 'pbuilder pbuilder/mirrorsite string http://archive.ubuntu.com/ubuntu' | debconf-set-selections && \
+-	# Run unminimize with single 'y' response to restore documentation
+-	echo 'y' | DEBIAN_FRONTEND=noninteractive unminimize && \
+-	# Install man-db and reinstall all base packages to get their man pages back
+-	DEBIAN_FRONTEND=noninteractive apt-get install -y man-db && \
+-	DEBIAN_FRONTEND=noninteractive apt-get install -y --reinstall $(dpkg-query -f '${binary:Package} ' -W) && \
+-	mandb -c && \
+-	DEBIAN_FRONTEND=noninteractive apt-get install -y \
+-		ca-certificates wget ripgrep \
+-		locales locales-all \
+-		git jq sqlite3 curl vim neovim lsof iproute2 less nginx \
+-		make python3-pip python-is-python3 tree net-tools file build-essential \
+-		pipx psmisc bsdmainutils sudo socat \
+-		openssh-server openssh-client \
+-		libcap2-bin unzip util-linux rsync \
+-		iputils-ping socat netcat-openbsd \
+-		ubuntu-server ubuntu-dev-tools ubuntu-standard \
+-		man-db manpages manpages-dev \
+-		mitmproxy \
+-		systemd systemd-sysv \
+-		atop btop iotop ncdu \
+-		git \
++	apt-get install -y --no-install-recommends \
++		ca-certificates curl git jq less ripgrep sqlite3 unzip wget \
++		file iproute2 iputils-ping libcap2-bin lsof netcat-openbsd rsync sudo \
++		nginx openssh-client openssh-server python-is-python3 \
++		bubblewrap dbus-user-session libpam-systemd ncurses-bin systemd systemd-sysv util-linux \
++		fontconfig fonts-liberation fonts-noto-color-emoji \
+ 		libglib2.0-0 libnss3 libnss3-tools libx11-6 libxcomposite1 libxdamage1 \
+-		libxext6 libxi6 libxrandr2 libgbm1 libgtk-3-0 \
+-		fonts-noto-color-emoji fonts-symbola \
+-		docker.io docker-buildx docker-compose-v2 \
+-		imagemagick ffmpeg \
+-		bubblewrap \
+-		dbus-user-session \
+-		&& apt-get remove -y pollinate ubuntu-fan && \
+-		# openssh-server generates host keys during package configuration.
+-		# Do not bake those per-image private keys into exeuntu.
++		libxext6 libxi6 libxrandr2 libgbm1 libgtk-3-0 && \
++	rm -rf /var/lib/apt/lists/* && \
++	# openssh-server generates host keys during package configuration.
++	# Do not bake those per-image private keys into exeuntu.
+ 		rm -f /etc/ssh/ssh_host_*_key /etc/ssh/ssh_host_*_key.pub && \
+ 		# Allow non-root users to use ping without sudo by granting CAP_NET_RAW
+ 		setcap cap_net_raw=+ep /usr/bin/ping && \
+@@ -98,47 +71,10 @@ RUN --mount=type=bind,source=install-gh.sh,target=/tmp/install-gh.sh \
+ 	bash /tmp/install-gh.sh "${GH_VERSION}" && \
+ 	gh --version
+ 
+-# Install Tailscale (keyring method, per https://tailscale.com/install.sh)
+-# This must run after ca-certificates and curl are installed.
+-RUN curl -fsSL https://pkgs.tailscale.com/stable/ubuntu/noble.noarmor.gpg -o /usr/share/keyrings/tailscale-archive-keyring.gpg && \
+-    curl -fsSL https://pkgs.tailscale.com/stable/ubuntu/noble.tailscale-keyring.list -o /etc/apt/sources.list.d/tailscale.list && \
+-    apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y tailscale && \
+-    # Require a release with the x/crypto and x/image security fixes.
+-    dpkg --compare-versions "$(dpkg-query -W -f '${Version}' tailscale)" ge 1.104.1 && \
+-    tailscale version
+-
+-# exe-init manages DNS directly. The unused resolvconf shim makes Tailscale
+-# misdetect its own DNS configuration as openresolv (tailscale/tailscale#19062).
+-RUN apt-get purge -y systemd-resolved
+-
+-# Install latest stable Go from go.dev (the golang-go apt package lags behind)
+-RUN ARCH=$(dpkg --print-architecture) && \
+-    GO_VERSION=$(curl -fsSL 'https://go.dev/dl/?mode=json' | jq -r '.[0].version') && \
+-    curl -fsSL "https://go.dev/dl/${GO_VERSION}.linux-${ARCH}.tar.gz" | tar -xzC /usr/local && \
+-    ln -s /usr/local/go/bin/go /usr/local/bin/go && \
+-    ln -s /usr/local/go/bin/gofmt /usr/local/bin/gofmt
+-
+ COPY --from=exeuntu-cli /out/exeuntu /usr/local/bin/exeuntu
+ 
+-# Install uv to /usr/local/bin
+-RUN curl -LsSf https://astral.sh/uv/install.sh | env UV_INSTALL_DIR=/usr/local/bin sh
+-
+-# Install the DuckDB CLI (a single static binary).
+-ARG DUCKDB_VERSION=1.5.5
+-RUN ARCH=$(dpkg --print-architecture) && \
+-    curl -fsSL "https://install.duckdb.org/v${DUCKDB_VERSION}/duckdb_cli-linux-${ARCH}.zip" -o /tmp/duckdb.zip && \
+-    unzip -o /tmp/duckdb.zip -d /usr/local/bin duckdb && \
+-    rm /tmp/duckdb.zip && \
+-    chmod 0755 /usr/local/bin/duckdb && \
+-    duckdb --version
+-
+ # Configure systemd
+-RUN rm /etc/systemd/system/multi-user.target.wants/console-setup.service \
+-		/etc/systemd/system/multi-user.target.wants/ModemManager.service \
+-		/etc/systemd/system/multi-user.target.wants/snapd.* \
+-		/etc/systemd/system/multi-user.target.wants/unattended-upgrades.* \
+-		/etc/systemd/system/multi-user.target.wants/ubuntu-advantage.service && \
+-	systemctl mask -- getty.target \
++RUN systemctl mask -- getty.target \
+ 		fwupd.service \
+ 		fwupd-refresh.service \
+ 		fwupd-refresh.timer \
+@@ -193,33 +129,8 @@ RUN systemctl mask -- getty.target \
+ 		apt-daily.timer \
+ 		plymouth-log.service && \
+ 	# systemd-logind is disabled but not masked. It's involved in populating the XDG runtime dir sockets... somehow
+-	systemctl disable docker.service containerd.service getty.target systemd-logind.service tailscaled.service \
+-		nginx.service \
+-                   console-getty.service \
+-		   atop.service \
+-                   getty@.service \
+-                   snapd.socket \
+-		   motd-news.timer motd-news.service \
+-		    apport.service apport-autoreport.timer apport-autoreport.path apport-forward.socket \
+-		    snapd.snap-repair.timer snapd.snap-repair.service \
+-		    udisks2.service \
+-		   ufw.service \
+-		   lvm2-lvmpolld.socket \
+-                   systemd-ask-password-wall.service \
+-                   systemd-ask-password-console.service \
+-                   systemd-machine-id-commit.service \
+-                   systemd-modules-load.service \
+-                   systemd-sysctl.service \
+-                   systemd-firstboot.service \
+-                   systemd-udevd.service \
+-                   systemd-udev-trigger.service \
+-                   systemd-udev-settle.service \
+-		   e2scrub_reap.service \
+-		   systemd-update-utmp.service \
+-		   atopacct.service \
+-		   sysstat.service \
+-                   systemd-hwdb-update.service \
+-		   multipathd.service && \
++	systemctl disable systemd-logind.service nginx.service getty@.service \
++		systemd-machine-id-commit.service systemd-sysctl.service && \
+ 	mkdir -p /etc/systemd/system.conf.d && \
+     		echo '[Manager]' > /etc/systemd/system.conf.d/container-overrides.conf && \
+     		echo 'LogLevel=info' >> /etc/systemd/system.conf.d/container-overrides.conf && \
+@@ -237,7 +148,6 @@ RUN usermod -l exedev -c "exe.dev user" ubuntu && \
+ 	mv /home/ubuntu /home/exedev && \
+ 	usermod -d /home/exedev exedev && \
+ 	usermod -aG sudo exedev && \
+-	usermod -aG docker exedev && \
+ 	sed -i 's/^ubuntu:/exedev:/' /etc/subuid /etc/subgid && \
+ 	echo 'exedev ALL=(ALL) NOPASSWD:ALL' >> /etc/sudoers && \
+ 	echo 'Defaults:exedev verifypw=any' >> /etc/sudoers && \
+@@ -289,14 +199,6 @@ RUN --mount=type=bind,source=distrust-emudhra.sh,target=/tmp/distrust-emudhra.sh
+ 	bash /tmp/distrust-emudhra.sh && \
+ 	certutil -L -d sql:/home/exedev/.pki/nssdb | grep -q '^distrusted emSign ECC Root CA - G3  *p,p,p$'
+ 
+-# Pre-install the DuckDB extensions the look integration's usage text needs
+-# (httpfs for s3://, iceberg for iceberg_scan; iceberg loads avro itself) into
+-# ~/.duckdb/extensions, so the first query works without a runtime download.
+-# Extensions are per-user and per-DuckDB-version, so this must run as exedev
+-# after the CLI.
+-RUN duckdb -c "INSTALL httpfs; INSTALL iceberg; INSTALL avro;" && \
+-    duckdb -c "SET autoinstall_known_extensions=false; LOAD httpfs; LOAD iceberg; LOAD avro;"
+-
+ # Switch back to root to install systemd service
+ USER root
+ 
+@@ -330,38 +232,10 @@ RUN chmod 644 /etc/systemd/system/exe-setup.service && \
+ # It would be better if you could indicate that via an env variable or something.
+ COPY init-wrapper.sh /usr/local/bin/init
+ 
+-# Create config directories for LLM agents. `exeuntu update opencode`
+-# installs OpenCode's exe.dev plugin and config under /etc/opencode.
+-RUN mkdir -p \
+-      /home/exedev/.claude \
+-      /home/exedev/.codex \
+-      /home/exedev/.pi \
+-      /home/exedev/.config/opencode && \
+-    chown -R exedev:exedev /home/exedev/.claude /home/exedev/.codex /home/exedev/.pi /home/exedev/.config/opencode
+-
+-# Copy LLM agent instructions to Claude, Codex, OpenCode, Pi, and Shelley config directories
+-# Shelley and OpenCode use ~/.config/ (XDG convention).
+-COPY AGENTS.md /home/exedev/.config/shelley/AGENTS.md
+-RUN chown exedev:exedev /home/exedev/.config/shelley/AGENTS.md && \
+-    ln -s /home/exedev/.config/shelley/AGENTS.md /home/exedev/.claude/CLAUDE.md && \
+-    ln -s /home/exedev/.config/shelley/AGENTS.md /home/exedev/.codex/AGENTS.md && \
+-    ln -s /home/exedev/.config/shelley/AGENTS.md /home/exedev/.config/opencode/AGENTS.md && \
++COPY --chown=exedev:exedev AGENTS.md /home/exedev/.config/shelley/AGENTS.md
++RUN install -d -o exedev -g exedev /home/exedev/.pi && \
+     ln -s /home/exedev/.config/shelley/AGENTS.md /home/exedev/.pi/AGENTS.md
+ 
+-# Install Claude, Codex, and OpenCode through exeuntu's direct updaters.
+-USER root
+-RUN exeuntu update claude && \
+-    test -x /usr/local/bin/claude && \
+-    /usr/local/bin/claude --version
+-RUN exeuntu update codex && \
+-    test -x /usr/local/bin/codex && \
+-    /usr/local/bin/codex --version
+-RUN exeuntu update opencode && \
+-    test -x /usr/local/bin/opencode && \
+-    test -f /etc/opencode/plugins/exe-dev.js && \
+-    HOME=/tmp/opencode-smoke /usr/local/bin/opencode --version && \
+-    rm -rf /tmp/opencode-smoke
+-
+ # Install pi (pi-coding-agent) through exeuntu's updater.
+ ARG PI_VERSION=
+ USER exedev
+diff --git a/motd-snippet.bash b/motd-snippet.bash
+index 0c7bb8a549..1a51194fa2 100644
+--- a/motd-snippet.bash
++++ b/motd-snippet.bash
+@@ -23,7 +23,6 @@ _exe_url() {
+     hints=(
+ 	  $'Read exe.dev docs at https://exe.dev/docs'
+ 	  "$(printf 'Shelley, our coding agent, is running at %s' "$(_exe_url shelley)")"
+-	  $'Docker is installed and works; try "docker run --rm alpine:latest echo hello world"'
+ 	  "$(printf 'If you run an http webserver on port 4444, you can access it securely at https://%s:4444\nTry it with "python3 -m http.server 4444"' "$(hostname -f)")"
+ 	  $'ssh into exe.dev to manage the HTTP proxy and sharing for this VM'
+ 	  "$(printf 'There is a web-based terminal at %s' "$(_exe_url xterm)")"
