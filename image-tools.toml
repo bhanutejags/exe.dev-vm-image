@@ -13,7 +13,7 @@
 # fresh. Add `mise.lock` later if you want pinned checksums.
 #
 # This mirrors the CLI subset of the dotfiles' Brewfile. The image owns TOOL INSTALL;
-# the dotfiles own CONFIG (see CLAUDE.md). Keep the two lists aligned when either moves.
+# the dotfiles own CONFIG (see AGENTS.md). Keep the two lists aligned when either moves.
 #
 # The Dockerfile aliases tealdeer as tldr and herdr-core as hc.
 
