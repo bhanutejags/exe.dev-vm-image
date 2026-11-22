@@ -18,11 +18,11 @@ Homebrew at build time (see [Rejected alternatives](#rejected-alternatives)).
 
 ## Tool install: a declarative mise manifest
 
-The GitHub-release CLIs are installed **declaratively** from a single manifest,
+The prebuilt CLIs are installed **declaratively** from a single manifest,
 [`image-tools.toml`](../image-tools.toml), consumed at **build time**:
 
 ```
-COPY image-tools.toml /etc/mise/config.toml     # single source of truth
+COPY image-tools.toml /etc/mise/config.toml
 mise install --yes                              # resolve + download every tool
 ```
 
@@ -33,10 +33,11 @@ would defeat that (and the VM already runs a heavy `chezmoi apply` on boot).
 This replaced ~150 lines of hand-rolled per-tool `curl`/`tar`/`unzip` blocks plus
 a per-tool `TARGETARCH` naming table. The Dockerfile shrank 304 → ~185 lines.
 
-### Backend: `github:`
+### Backends: `github:` and `http:`
 
-Every tool uses mise's native **`github:` backend** (`github:owner/repo`), which
-downloads release assets directly and auto-detects the host OS/arch/libc.
+GitHub-hosted tools use mise's `github:` backend (`github:owner/repo`), which
+auto-detects the host OS/arch/libc. `herdr-core` uses `http:` with version and
+SHA-256 metadata from `releases.herdr.dev`.
 
 Why not the alternatives:
 
@@ -45,9 +46,8 @@ Why not the alternatives:
   testing on arm64; would have shipped a broken arm64 image.
 - **`ubi:`** — deprecated.
 
-Uniform `github:` gives one mental model, arm64 safety, and no per-tool backend
-bikeshedding. Versions are `latest`, resolved at build; the weekly rebuild keeps
-them fresh. (`mise.lock` could pin checksums later if reproducibility matters.)
+Versions resolve to `latest` at build. The weekly scheduled build bypasses
+layer caching so versions are resolved again.
 
 ### Exposing tools on `PATH`: symlink to `/usr/local/bin`
 
@@ -69,8 +69,8 @@ done
 
 A plain bash glob (not `find`, whose flags vary across images). It picks up
 renamed commands (`btm`, `nu`) and multi-binary packages (yazi's `ya`) with no
-per-tool mapping. `tealdeer`'s binary is `tealdeer`, so it gets an explicit
-`tldr` alias symlink.
+per-tool mapping. The Dockerfile also exposes `tealdeer` as `tldr` and
+`herdr-core` as `hc`.
 
 ### Multi-arch: no arch table
 
@@ -128,6 +128,46 @@ them (the base ships no `fd`/`cargo` on `PATH`).
   correctly but old bytes ran; the same digest pulled locally had the fix). So
   image updates don't reach new VMs promptly, and digest pins don't reliably bust
   it. This is exe.dev infrastructure, not something this repo controls.
+
+## Slim image prototype
+
+The published image still extends the digest-pinned `exeuntu` image. The slim
+prototype starts from `ubuntu:24.04` and patches upstream's source Dockerfile.
+It retains systemd, the exe.dev init and login setup, Chromium, Pi, and Shelley
+integration. It omits Claude Code, Codex, OpenCode, container engines, and
+runtime compiler toolchains. The Go compiler still runs in the build stage that
+produces the `exeuntu` helper; it isn't copied into the runtime image.
+
+The patch applied cleanly to upstream `ab9515a8`. The source submodule and
+its Dependabot update rule are not wired up. Native builds, image size, and
+real VM boot checks are pending.
+
+## Repairing the slim patch
+
+[`repair-exeuntu-patch.yml`](../.github/workflows/repair-exeuntu-patch.yml) runs
+only by manual dispatch on `main`. Give it the upstream commit the current patch
+was written against and the proposed new upstream commit:
+
+```sh
+gh workflow run repair-exeuntu-patch.yml --ref main \
+  -f base_sha="$base_sha" -f upstream_sha="$upstream_sha"
+```
+
+If the patch applies, the workflow skips Pi. Otherwise it supplies the failed
+hunks and upstream changes to one tool-free GPT-6.2 Sol turn via Pi, with retries
+disabled and a three-minute timeout. The workflow accepts replacements for only
+`Dockerfile` and `motd-snippet.bash` and generates a unified diff. It uses the
+`OPENAI_API_KEY` Actions secret; there is no fallback provider.
+
+Native amd64 and arm64 jobs build the patched upstream base without provider
+credentials. Review the `exeuntu-slim-patch` artifact before applying it. The
+workflow does not commit changes, publish images, or boot an exe.dev VM.
+
+Dispatch without SHA inputs to smoke-test OpenAI authentication only:
+
+```sh
+gh workflow run repair-exeuntu-patch.yml --ref main
+```
 
 ## Rejected alternatives
 
