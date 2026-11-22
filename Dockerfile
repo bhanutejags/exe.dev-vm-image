@@ -3,7 +3,7 @@
 # Custom exe.dev VM image: the exeuntu base plus extra developer CLI tools.
 # Base is pinned by digest; Dependabot bumps it. Re-pin by hand with:
 #   docker buildx imagetools inspect ghcr.io/boldsoftware/exeuntu:latest
-FROM ghcr.io/boldsoftware/exeuntu:latest@sha256:db07024c8dd2fb9dcb1a72216ccf3a600d256e0a80d54847381468f54707d131
+FROM ghcr.io/boldsoftware/exeuntu:latest@sha256:a2e7dc8fc40239b0211530ed19fcf3e86b707dbc033b164129ad68d9c8cfd6de
 
 # Most of the install steps below run as root (apt + binaries into /usr/local).
 # The base image leaves USER=root before its CMD, so we are already root here,

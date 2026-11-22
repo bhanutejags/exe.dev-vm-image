@@ -1,0 +1,54 @@
+name: Merge tested Dependabot base updates
+
+on:
+  workflow_run:
+    workflows: ["Build & publish image"]
+    types: [completed]
+
+permissions: {}
+
+concurrency:
+  group: dependabot-base-upgrade
+  cancel-in-progress: false
+
+jobs:
+  merge:
+    if: >-
+      github.event.workflow_run.event == 'pull_request' &&
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.repository.full_name == github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+      pull-requests: write
+      actions: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+      PULL_REQUESTS: ${{ toJSON(github.event.workflow_run.pull_requests) }}
+    steps:
+      - name: Merge verified base-image update and publish
+        run: |
+          set -euo pipefail
+          for number in $(jq -r '.[].number' <<< "$PULL_REQUESTS"); do
+            pr=$(gh api "repos/$GH_REPO/pulls/$number")
+            if ! jq -e --arg repo "$GH_REPO" --arg sha "$HEAD_SHA" '
+              .user.login == "dependabot[bot]" and
+              .state == "open" and
+              .base.ref == "main" and
+              .base.repo.full_name == $repo and
+              .head.repo.full_name == $repo and
+              .head.sha == $sha
+            ' <<< "$pr" > /dev/null; then
+              continue
+            fi
+            files=$(gh api --paginate --slurp "repos/$GH_REPO/pulls/$number/files")
+            if ! jq -e 'add | length == 1 and .[0].filename == "Dockerfile"' <<< "$files" > /dev/null; then
+              continue
+            fi
+            gh pr merge "$number" --squash --match-head-commit "$HEAD_SHA"
+            # GITHUB_TOKEN merges do not trigger push workflows.
+            gh workflow run build-publish.yml --ref main
+          done
