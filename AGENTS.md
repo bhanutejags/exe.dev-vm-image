@@ -62,7 +62,7 @@ No `curl | bash` of external install scripts. Tools go on the
 direct download left is the mise binary itself (bootstrap).
 
 The image inherits Bash as the login shell and `en_US.UTF-8` from exeuntu.
-Starship is available but not initialized by the image. `nu` is a secondary
+The image initializes Starship in interactive Bash. `nu` is a secondary
 structured-data shell, not a login shell (not POSIX).
 
 Before adding a tool, check the upstream

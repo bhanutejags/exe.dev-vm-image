@@ -149,6 +149,10 @@ RUN ln -sf "${CARGO_HOME}"/bin/* /usr/local/bin/
 RUN test -x /home/exedev/.pi/agent/bin/fd && \
     ln -sf /home/exedev/.pi/agent/bin/fd /usr/local/bin/fd
 
+RUN printf '\n%s\n' 'if [[ $- == *i* ]]; then' \
+    '  eval "$(starship init bash)"' 'fi' >> /home/exedev/.bashrc && \
+    bash -n /home/exedev/.bashrc
+
 # Personal convention: projects live under ~/workplace. Create it up front,
 # owned by the exedev login user, so a fresh VM is ready to clone into.
 RUN install -d -o exedev -g exedev -m 0755 /home/exedev/workplace

@@ -160,6 +160,43 @@ jobs:
             -euo pipefail -c '
               pi --version
               ! command -v go || exit 1
-              timeout 30s headless-shell --no-sandbox --disable-dev-shm-usage \
-                --dump-dom data:text/html,exeuntu-smoke | grep "<body>exeuntu-smoke</body>"
             '
+          docker run --rm -i --network none --user exedev --entrypoint timeout exeuntu-slim-check \
+            30s python3 - <<'PY'
+          import subprocess
+          from http.server import BaseHTTPRequestHandler, HTTPServer
+          from tempfile import TemporaryDirectory
+
+          class SmokePage(BaseHTTPRequestHandler):
+              def do_GET(self):
+                  if self.path == '/loaded':
+                      self.send_response(204)
+                      self.end_headers()
+                      self.server.loaded = True
+                  elif self.path == '/':
+                      self.send_response(200)
+                      self.send_header('Content-Type', 'text/html')
+                      self.end_headers()
+                      self.wfile.write(b"<p id=smoke>exeuntu-smoke</p><script>"
+                                       b"if (document.querySelector('#smoke').textContent === 'exeuntu-smoke') "
+                                       b"fetch('/loaded');</script>")
+                  else:
+                      self.send_error(404)
+
+          # The callback proves Chromium parsed the page and ran its script.
+          with TemporaryDirectory() as profile, HTTPServer(('127.0.0.1', 0), SmokePage) as server:
+              server.loaded = False
+              server.timeout = 10
+              with subprocess.Popen([
+                  '/headless-shell/headless-shell', '--no-sandbox', '--disable-dev-shm-usage',
+                  f'--user-data-dir={profile}', f'http://127.0.0.1:{server.server_port}/',
+              ]) as browser:
+                  try:
+                      server.handle_request()
+                      server.handle_request()
+                      if not server.loaded:
+                          raise RuntimeError('Chromium did not execute the smoke-test page')
+                      print('Chromium loaded and executed the smoke-test page.')
+                  finally:
+                      browser.terminate()
+          PY
