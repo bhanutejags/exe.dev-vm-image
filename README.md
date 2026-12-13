@@ -14,7 +14,7 @@ uv, Docker, Claude Code, codex, pi, fd, …):
 | `nvim`, `eza`, `starship`, `nu`, `jj`, `chezmoi`, `btm`, `procs`, `tldr`, `tree-sitter`, `yazi` (+ `ya`), `cargo-binstall`, `zoxide`, `bat`, `fzf`, `witr` | mise (`github:` backend)                   |
 | `herdr-core` (+ `hc`)                                                                                                                                      | mise (`http:` backend, releases.herdr.dev) |
 | `mise`                                                                                                                                                     | GitHub release (bootstrap)                 |
-| `zsh`                                                                                                                                                      | apt (Ubuntu universe)                      |
+| `zsh`, `locales`                                                                                                                                           | apt (Ubuntu universe)                      |
 | oh-my-zsh + 4 zsh plugins                                                                                                                                  | git clone (baked)                          |
 
 The CLI tools are installed **declaratively** from a single
@@ -24,7 +24,10 @@ no per-tool arch table. Versions resolve to **latest** at build time. Each tool'
 binary is symlinked onto `/usr/local/bin` as a real binary (no `mise activate`
 needed).
 
-`zsh` is installed but not set as the default login shell. We bake a **current**
+`zsh` is the default login shell for `exedev`. A minimal starter `.zshrc`
+enables completion and the Starship prompt; `chezmoi apply` replaces it with the
+personal config. The image generates `en_US.UTF-8` for the dotfiles' locale settings.
+These defaults apply to new VMs, not existing ones. We bake a **current**
 `nvim` (the base's is too old for the dotfiles' config) and symlink it over the
 base's `/usr/bin/nvim` — that path sits earlier than `/usr/local/bin` on exe.dev's
 `PATH`, so ours has to win explicitly. We also bake the `tree-sitter` CLI the

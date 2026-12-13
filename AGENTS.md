@@ -39,7 +39,7 @@ inherited from `exeuntu`):
 The image should contain exactly the tools that `scripts/setup-exedev.sh` in the
 dotfiles repo installs, and **only those not already in `exeuntu`**. As of now:
 
-- apt: `zsh` only (installed, not made the login shell — the dotfiles own that).
+- apt: `zsh` (the `exedev` login shell) and `locales` (generate `en_US.UTF-8`).
 - Prebuilt CLI tools, installed **declaratively via mise** from the
   [`image-tools.toml`](image-tools.toml) manifest: `nvim` (current Neovim),
   `herdr-core` (`hc`), `witr`, `eza`, `starship`, `nu` (nushell), `jj`, `chezmoi`, `btm` (bottom),
@@ -68,8 +68,10 @@ No `curl | bash` of external install scripts. Tools go on the
 [`image-tools.toml`](image-tools.toml) mise manifest (declarative); the only
 direct download left is the mise binary itself (bootstrap).
 
-`zsh` is installed but not set as the login shell (the dotfiles own that via
-`chsh`/`.zshrc`). `nu` is a secondary structured-data shell, not a login shell
+`zsh` is the login shell. A minimal starter `.zshrc` enables completion and
+Starship before chezmoi replaces it with the personal config. Keep prompt init
+out of `.zshenv` so non-interactive commands stay clean.
+`nu` is a secondary structured-data shell, not a login shell
 (not POSIX) — don't `chsh` to it.
 
 Before adding a tool, check the upstream

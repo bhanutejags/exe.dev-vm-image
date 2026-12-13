@@ -10,8 +10,9 @@ Two systems provision an exe.dev VM, with a deliberate split:
 
 - **This image owns _tool install_** — it bakes the developer CLIs so a fresh VM
   is usable at first login with no network round-trip.
-- **The dotfiles own _config_** — `.zshrc`, the Neovim config, etc., applied by
-  `chezmoi apply` at boot.
+- **The dotfiles own _personal config_** — `.zshrc`, the Neovim config, etc.,
+  applied by `chezmoi apply` at boot. The image sets zsh as the login shell and
+  supplies a minimal completion + Starship `.zshrc` for use before that apply.
 
 Keeping the boundary clean is why the image doesn't run `chezmoi apply` or
 Homebrew at build time (see [Rejected alternatives](#rejected-alternatives)).

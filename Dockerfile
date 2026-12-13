@@ -12,15 +12,18 @@ USER root
 SHELL ["/bin/bash", "-euxo", "pipefail", "-c"]
 
 # ---------------------------------------------------------------------------
-# 1. apt: zsh only.
-#    zsh is installed but NOT made the default login shell — the chezmoi
-#    dotfiles own that decision (chsh / .zshrc). Everything else we used to
-#    apt-install (zoxide, bat, fzf) now comes from mise in step 2, so it stays
-#    on the single declarative tool list.
+# 1. Login shell + UTF-8 locale.
+#    Fresh VMs log into zsh; chezmoi can replace the starter .zshrc later.
+#    Generate the locale the dotfiles export to avoid setlocale warnings.
+#    Other CLI tools come from mise in step 2.
 # ---------------------------------------------------------------------------
 RUN export DEBIAN_FRONTEND=noninteractive && \
     apt-get update && \
-    apt-get install -y --no-install-recommends zsh && \
+    apt-get install -y --no-install-recommends zsh locales && \
+    localedef -i en_US -f UTF-8 en_US.UTF-8 && \
+    usermod --shell /bin/zsh exedev && \
+    test "$(getent passwd exedev | cut -d: -f7)" = /bin/zsh && \
+    LC_ALL=en_US.UTF-8 locale charmap | grep -qx UTF-8 && \
     rm -rf /var/lib/apt/lists/*
 
 # ---------------------------------------------------------------------------
@@ -180,6 +183,23 @@ git clone --depth=1 https://github.com/MichaelAquilina/zsh-you-should-use "${PLU
 find /home/exedev/.oh-my-zsh "${PLUGIN_DIR}" -name .git -type d -prune -exec rm -rf {} +
 EOF
 USER root
+
+# Minimal interactive defaults before chezmoi applies the personal config.
+# Starship is already installed via mise; don't initialize it in .zshenv,
+# which also runs for scripts and non-interactive SSH commands.
+COPY --chown=exedev:exedev <<'EOF' /home/exedev/.zshrc
+# Starter config for fresh VMs; chezmoi replaces this with personal dotfiles.
+# Keep user and image tools available even when SSH supplies a minimal PATH.
+typeset -U path
+path=("$HOME/.local/bin" /usr/local/bin $path)
+
+autoload -Uz compinit
+compinit
+bindkey -e
+
+eval "$(starship init zsh)"
+EOF
+RUN zsh -n /home/exedev/.zshrc
 
 # Personal convention: projects live under ~/workplace. Create it up front,
 # owned by the exedev login user, so a fresh VM is ready to clone into.
