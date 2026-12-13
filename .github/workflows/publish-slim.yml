@@ -1,0 +1,55 @@
+name: Publish slim canary
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency: publish-slim
+
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      EXEUNTU_SHA: 6ecba7441ba25fbeb28afe00abb882917a45b099
+      IMAGE: ghcr.io/${{ github.repository }}:slim
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - name: Build slim amd64 image
+        shell: bash
+        run: |
+          source_dir=$(mktemp -d)
+          curl -fsSL --retry 3 --max-time 120 "https://codeload.github.com/boldsoftware/exeuntu/tar.gz/$EXEUNTU_SHA" |
+            tar -xz -C "$source_dir" --strip-components=1
+          patch -d "$source_dir" -p1 -N -F0 < patches/exeuntu-slim.patch
+          dockerfile="$RUNNER_TEMP/Dockerfile.slim"
+          cat >> "$source_dir/Dockerfile" <<'DOCKERFILE'
+
+          RUN export DEBIAN_FRONTEND=noninteractive && \
+              curl -fsSL https://pkgs.tailscale.com/stable/ubuntu/noble.noarmor.gpg -o /usr/share/keyrings/tailscale-archive-keyring.gpg && \
+              curl -fsSL https://pkgs.tailscale.com/stable/ubuntu/noble.tailscale-keyring.list -o /etc/apt/sources.list.d/tailscale.list && \
+              apt-get update && apt-get install -y --no-install-recommends locales tailscale && \
+              dpkg --compare-versions "$(dpkg-query -W -f '${Version}' tailscale)" ge 1.104.1 && \
+              apt-get purge -y systemd-resolved && \
+              systemctl disable tailscaled.service && \
+              localedef -i en_US -f UTF-8 en_US.UTF-8 && \
+              rm -rf /var/lib/apt/lists/*
+          DOCKERFILE
+          docker build --build-arg "EXEUNTU_GIT_VERSION=$EXEUNTU_SHA" -t exeuntu-slim:local "$source_dir"
+          sed 's|^FROM ghcr.io/boldsoftware/exeuntu:.*|FROM exeuntu-slim:local|' Dockerfile > "$dockerfile"
+          docker build --tag "$IMAGE" --file "$dockerfile" .
+          docker run --rm --network none --user exedev --entrypoint /bin/bash "$IMAGE" \
+            -ec 'pi --version; hc --version; starship --version; tailscale version; LC_ALL=en_US.UTF-8 locale charmap | grep -qx UTF-8'
+      - name: Push slim tag
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GHCR_USER: ${{ github.actor }}
+        run: |
+          printf '%s\n' "$GHCR_TOKEN" | docker login ghcr.io --username "$GHCR_USER" --password-stdin
+          docker push "$IMAGE"
