@@ -5,29 +5,17 @@
 #   docker buildx imagetools inspect ghcr.io/boldsoftware/exeuntu:latest
 FROM ghcr.io/boldsoftware/exeuntu:latest@sha256:a2e7dc8fc40239b0211530ed19fcf3e86b707dbc033b164129ad68d9c8cfd6de
 
-# Most of the install steps below run as root (apt + binaries into /usr/local).
+# Most of the install steps below run as root (binaries into /usr/local).
 # The base image leaves USER=root before its CMD, so we are already root here,
 # but make it explicit for clarity.
 USER root
 SHELL ["/bin/bash", "-euxo", "pipefail", "-c"]
 
-# ---------------------------------------------------------------------------
-# 1. Login shell + UTF-8 locale.
-#    Fresh VMs log into zsh; chezmoi can replace the starter .zshrc later.
-#    Generate the locale the dotfiles export to avoid setlocale warnings.
-#    Other CLI tools come from mise in step 2.
-# ---------------------------------------------------------------------------
-RUN export DEBIAN_FRONTEND=noninteractive && \
-    apt-get update && \
-    apt-get install -y --no-install-recommends zsh locales && \
-    localedef -i en_US -f UTF-8 en_US.UTF-8 && \
-    usermod --shell /bin/zsh exedev && \
-    test "$(getent passwd exedev | cut -d: -f7)" = /bin/zsh && \
-    LC_ALL=en_US.UTF-8 locale charmap | grep -qx UTF-8 && \
-    rm -rf /var/lib/apt/lists/*
+RUN test "$(getent passwd exedev | cut -d: -f7)" = /bin/bash && \
+    locale -a | grep -Eix 'en_US\.utf-?8'
 
 # ---------------------------------------------------------------------------
-# 2. GitHub-release CLI tools, installed declaratively via mise.
+# 1. GitHub-release CLI tools, installed declaratively via mise.
 #
 #    The tool list lives in image-tools.toml (the single source of truth).
 #    mise resolves each tool's latest release and the correct asset for the
@@ -103,7 +91,7 @@ ln -sf "$(mise which nvim)" /usr/bin/nvim
 
 # --- smoke-test everything ---
 mise ls --installed
-for c in zsh nvim hc herdr-core eza starship nu jj chezmoi btm procs tldr \
+for c in nvim hc herdr-core eza starship nu jj chezmoi btm procs tldr \
          tree-sitter yazi ya cargo-binstall zoxide bat fzf witr; do
   command -v "$c" >/dev/null || { echo "MISSING on PATH: $c" >&2; exit 1; }
 done
@@ -120,7 +108,7 @@ cargo-binstall -V  # cargo-binstall uses --version for the crate; -V prints its 
 EOF
 
 # ---------------------------------------------------------------------------
-# 3. rustup — the Rust toolchain manager only, with NO toolchain installed.
+# 2. rustup — the Rust toolchain manager only, with NO toolchain installed.
 #    Installs the rustup manager + cargo/rustc proxy shims (~15 MB) but no
 #    rustc/cargo/std. The real toolchain installs on demand the first time a
 #    project needs it (e.g. a rust-toolchain.toml) or via
@@ -149,7 +137,7 @@ USER root
 RUN ln -sf "${CARGO_HOME}"/bin/* /usr/local/bin/
 
 # ---------------------------------------------------------------------------
-# 4. fd: the base ships fd but only at pi's private ~/.pi/agent/bin/fd, which
+# 3. fd: the base ships fd but only at pi's private ~/.pi/agent/bin/fd, which
 #    is NOT on the global PATH. The dotfiles assume `fd` is callable
 #    (FZF_DEFAULT_COMMAND, the vv/zjw helpers, the chezmoi run-scripts), so
 #    symlink the existing binary onto PATH rather than downloading a second
@@ -160,46 +148,6 @@ RUN ln -sf "${CARGO_HOME}"/bin/* /usr/local/bin/
 # ---------------------------------------------------------------------------
 RUN test -x /home/exedev/.pi/agent/bin/fd && \
     ln -sf /home/exedev/.pi/agent/bin/fd /usr/local/bin/fd
-
-# ---------------------------------------------------------------------------
-# 5. Shell framework: oh-my-zsh + the zsh plugins the dotfiles' .zshrc sources.
-#    Baked here (small, stable git clones) so a fresh VM logs into a working,
-#    fully-featured zsh with no network round-trip. The dotfiles still own
-#    .zshrc; they source these plugins from ~/.local/share/zsh/plugins as a
-#    Homebrew-independent fallback. .git dirs are stripped to keep it tiny.
-#    Run as exedev so everything is owned by the login user.
-# ---------------------------------------------------------------------------
-USER exedev
-RUN <<'EOF'
-set -euxo pipefail
-git clone --depth=1 https://github.com/ohmyzsh/ohmyzsh.git /home/exedev/.oh-my-zsh
-PLUGIN_DIR=/home/exedev/.local/share/zsh/plugins
-mkdir -p "${PLUGIN_DIR}"
-git clone --depth=1 https://github.com/zsh-users/zsh-autosuggestions "${PLUGIN_DIR}/zsh-autosuggestions"
-git clone --depth=1 https://github.com/zsh-users/zsh-syntax-highlighting "${PLUGIN_DIR}/zsh-syntax-highlighting"
-git clone --depth=1 https://github.com/wfxr/forgit "${PLUGIN_DIR}/forgit"
-git clone --depth=1 https://github.com/MichaelAquilina/zsh-you-should-use "${PLUGIN_DIR}/zsh-you-should-use"
-# Drop the git metadata — these are baked snapshots, not working trees.
-find /home/exedev/.oh-my-zsh "${PLUGIN_DIR}" -name .git -type d -prune -exec rm -rf {} +
-EOF
-USER root
-
-# Minimal interactive defaults before chezmoi applies the personal config.
-# Starship is already installed via mise; don't initialize it in .zshenv,
-# which also runs for scripts and non-interactive SSH commands.
-COPY --chown=exedev:exedev <<'EOF' /home/exedev/.zshrc
-# Starter config for fresh VMs; chezmoi replaces this with personal dotfiles.
-# Keep user and image tools available even when SSH supplies a minimal PATH.
-typeset -U path
-path=("$HOME/.local/bin" /usr/local/bin $path)
-
-autoload -Uz compinit
-compinit
-bindkey -e
-
-eval "$(starship init zsh)"
-EOF
-RUN zsh -n /home/exedev/.zshrc
 
 # Personal convention: projects live under ~/workplace. Create it up front,
 # owned by the exedev login user, so a fresh VM is ready to clone into.

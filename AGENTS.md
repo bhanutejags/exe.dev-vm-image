@@ -39,7 +39,6 @@ inherited from `exeuntu`):
 The image should contain exactly the tools that `scripts/setup-exedev.sh` in the
 dotfiles repo installs, and **only those not already in `exeuntu`**. As of now:
 
-- apt: `zsh` (the `exedev` login shell) and `locales` (generate `en_US.UTF-8`).
 - Prebuilt CLI tools, installed **declaratively via mise** from the
   [`image-tools.toml`](image-tools.toml) manifest: `nvim` (current Neovim),
   `herdr-core` (`hc`), `witr`, `eza`, `starship`, `nu` (nushell), `jj`, `chezmoi`, `btm` (bottom),
@@ -51,12 +50,6 @@ activate`. See [How tools are installed](#how-tools-are-installed) below.
   `PATH`). Symlinked onto `PATH` — the dotfiles assume `fd` is callable
   (`FZF_DEFAULT_COMMAND`, the `vv`/`zjw` helpers, the chezmoi run-scripts).
   **Don't** download a second copy.
-- oh-my-zsh + the four zsh plugins the dotfiles' `.zshrc` sources
-  (`zsh-autosuggestions`, `zsh-syntax-highlighting`, `forgit`,
-  `zsh-you-should-use`): shallow git clones baked into
-  `~/.local/share/zsh/plugins` (`.git` stripped) so first login has a working,
-  fully-featured zsh with no network round-trip. The dotfiles still own `.zshrc`
-  and source the plugins from there as a Homebrew-independent fallback.
 - `rustup` via rustup-init with `--default-toolchain none`: the Rust toolchain
   manager + proxy shims only, no `rustc`/`cargo`/`std` (installed on demand).
   Don't bake a full toolchain — it's huge and usually project-pinned.
@@ -68,11 +61,9 @@ No `curl | bash` of external install scripts. Tools go on the
 [`image-tools.toml`](image-tools.toml) mise manifest (declarative); the only
 direct download left is the mise binary itself (bootstrap).
 
-`zsh` is the login shell. A minimal starter `.zshrc` enables completion and
-Starship before chezmoi replaces it with the personal config. Keep prompt init
-out of `.zshenv` so non-interactive commands stay clean.
-`nu` is a secondary structured-data shell, not a login shell
-(not POSIX) — don't `chsh` to it.
+The image inherits Bash as the login shell and `en_US.UTF-8` from exeuntu.
+Starship is available but not initialized by the image. `nu` is a secondary
+structured-data shell, not a login shell (not POSIX).
 
 Before adding a tool, check the upstream
 [`exeuntu` Dockerfile](https://github.com/boldsoftware/exeuntu/blob/main/Dockerfile)

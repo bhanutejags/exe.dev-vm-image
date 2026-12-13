@@ -11,8 +11,8 @@ Two systems provision an exe.dev VM, with a deliberate split:
 - **This image owns _tool install_** — it bakes the developer CLIs so a fresh VM
   is usable at first login with no network round-trip.
 - **The dotfiles own _personal config_** — `.zshrc`, the Neovim config, etc.,
-  applied by `chezmoi apply` at boot. The image sets zsh as the login shell and
-  supplies a minimal completion + Starship `.zshrc` for use before that apply.
+  applied by `chezmoi apply` at boot. The image inherits Bash as the login
+  shell and does not initialize Starship.
 
 Keeping the boundary clean is why the image doesn't run `chezmoi apply` or
 Homebrew at build time (see [Rejected alternatives](#rejected-alternatives)).
@@ -142,7 +142,7 @@ integration. It omits Claude Code, Codex, OpenCode, container engines, and
 runtime compiler toolchains. The Go compiler still runs in the build stage that
 produces the `exeuntu` helper; it isn't copied into the runtime image.
 
-The patch applied cleanly to upstream `ab9515a8`. The source submodule and
+The patch applies cleanly to upstream `6ecba7441ba25fbeb28afe00abb882917a45b099`. The source submodule and
 its Dependabot update rule are not wired up. Native builds, image size, and
 real VM boot checks are pending.
 
